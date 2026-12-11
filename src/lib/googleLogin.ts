@@ -32,6 +32,7 @@ export async function getGoogleUser(code:string):Promise<UserProfile>{
     if(!tokens.id_token){
         throw new Apperror(401,"Google login failed please try again later:invalid user_id_token")
     }
+    // ticketinfo = user info received from google
     const ticketInfo = await googleOauthClient.verifyIdToken({
         idToken:tokens.id_token,
         audience:env.google_client_id
@@ -42,6 +43,6 @@ export async function getGoogleUser(code:string):Promise<UserProfile>{
     }
     return {
         googleId:payload.sub,
-        email:payload.email
+        email:payload.email.toLowerCase().trim()
     };
 }

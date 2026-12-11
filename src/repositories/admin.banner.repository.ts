@@ -27,15 +27,58 @@ export async function GetAllUrl():Promise<Banner[]>{
     return result.rows ;
 }
 
-export async function DeleteBannerFromDb(
-    bannerId:string
-):Promise<string | null>{
-    const result = await pool.query<{cloudinary_url:string}>(
-        `
-        DELETE FROM banners
-        WHERE id = $1
-        RETURNING cloudinary_url
-        `,[bannerId]
-    )
-    return result.rows[0]?.cloudinary_url || null;
+export async function DeleteBannerAndRegisterJob(
+    bannerId:string,
+    jobType:string
+):Promise<{alreadyRegistered:boolean; cloudinaryPublicId:string | null}>{
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const existingJob = await client.query(
+            'SELECT job_id FROM background_jobs WHERE job_id = $1 FOR UPDATE',
+            [bannerId]
+        );
+        if(existingJob.rowCount === 1){
+            await client.query('COMMIT');
+            return {alreadyRegistered:true, cloudinaryPublicId:null};
+        }
+
+        const deletedBanner = await client.query<{cloudinary_url:string}>(
+            `
+            DELETE FROM banners
+            WHERE id = $1
+            RETURNING cloudinary_url
+            `,
+            [bannerId]
+        );
+        if(deletedBanner.rowCount !== 1){
+            const registeredAfterDelete = await client.query(
+                'SELECT job_id FROM background_jobs WHERE job_id = $1',
+                [bannerId]
+            );
+            await client.query('COMMIT');
+            return {
+                alreadyRegistered:registeredAfterDelete.rowCount === 1,
+                cloudinaryPublicId:null
+            };
+        }
+
+        await client.query(
+            `
+            INSERT INTO background_jobs (job_id, job_type)
+            VALUES ($1, $2)
+            `,
+            [bannerId, jobType]
+        );
+        await client.query('COMMIT');
+        return {
+            alreadyRegistered:false,
+            cloudinaryPublicId:deletedBanner.rows[0].cloudinary_url
+        };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
 }

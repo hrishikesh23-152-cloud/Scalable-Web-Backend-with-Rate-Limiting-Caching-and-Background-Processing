@@ -1,7 +1,7 @@
 import { Apperror } from '../errors/Apperror'
 import { uplaodimageToCloudinary } from '../lib/cloudinary'
 import {Banner} from '../types/banner'
-import { InsertBannerIntoDb ,GetAllUrl, DeleteBannerFromDb} from '../repositories/admin.banner.repository'
+import { InsertBannerIntoDb ,GetAllUrl, DeleteBannerAndRegisterJob} from '../repositories/admin.banner.repository'
 import { clearBannerFromCache, getBannersFromCache, setBannersFromCache } from '../lib/bannerCache'
 import {deleteImageJob} from '../queues/deleteImage.queue'
 export async function UploadBannerToCloudinary(
@@ -44,12 +44,16 @@ export async function  GetAllCloudinaryLink():Promise<Banner[]>{
 }
 
 export async function DeleteImage(
-    publicId:string
+    bannerId:string
 ):Promise<void>{
-    const bannerId = await DeleteBannerFromDb(publicId);
-    if(!bannerId){
+    const job = await DeleteBannerAndRegisterJob(bannerId, 'delete-cloudinary-image');
+    if(job.alreadyRegistered){
+        await clearBannerFromCache();
+        return;
+    }
+    if(!job.cloudinaryPublicId){
         throw new Apperror(404,'Banner not found');
     }
+    await deleteImageJob(bannerId, job.cloudinaryPublicId);
     await clearBannerFromCache();
-    await deleteImageJob(bannerId);
 }

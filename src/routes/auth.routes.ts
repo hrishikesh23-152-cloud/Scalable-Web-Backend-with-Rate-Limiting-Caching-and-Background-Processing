@@ -1,6 +1,6 @@
 import { NextFunction, Router } from "express";
 import { Request,Response } from "express";
-import {registerUser} from '../services/auth.service';
+import {getinfoFromGoogle, registerUser} from '../services/auth.service';
 import {loginUser,googleLogin} from '../services/auth.service'
 import { authMiddle } from "../middlewares/auth.middleware";
 import { RateLimitMiddleWare as rateLimitMiddleWare } from "../middlewares/rateLimiting";
@@ -57,7 +57,11 @@ AuthRouter.get('/google',  (req:Request,_res:Response,next:NextFunction)=>{
 AuthRouter.get('/google/callback', async (req:Request,_res:Response,next:NextFunction)=>{
     try {
         const code = req.query.code as string | undefined;
-        
+        const {accessToken} = await getinfoFromGoogle(code ?? "")
+        _res.status(200).json({
+            success:true,
+            data:accessToken
+        })
     } catch (error) {
         
     }
